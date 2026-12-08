@@ -13,3 +13,5 @@ for await (const delta of client.streamChat({
   console.log(delta);
 }
 ```
+
+응답을 받는 도중 공급자가 오류를 보내면 `streamChat`은 `OpenUIError`를 던집니다. 이미 받은 텍스트는 호출자가 유지할 수 있고, HTTP 연결 자체는 성공했으므로 이때 `error.status`는 200일 수 있습니다.

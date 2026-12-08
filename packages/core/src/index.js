@@ -179,6 +179,15 @@ export class OpenUIClient {
       );
     }
     for await (const event of parseEventStream(response.body)) {
+      if (!event || typeof event !== "object" || Array.isArray(event)) continue;
+      if (event.error) {
+        const message = typeof event.error === "string" ? event.error : event.error.message;
+        throw new OpenUIError(
+          typeof message === "string" && message.trim() ? message : "The model stream failed.",
+          response.status,
+          event
+        );
+      }
       if (Array.isArray(event.openui?.sources)) onSources?.(event.openui.sources);
       if (Array.isArray(event.openui?.toolEvents)) {
         onTools?.(event.openui.toolEvents);
