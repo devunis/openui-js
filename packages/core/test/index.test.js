@@ -72,3 +72,39 @@ test("OpenUIClient normalizes API errors", async () => {
     return true;
   });
 });
+
+test("streamChat ignores non-object keep-alives without losing subsequent text", async () => {
+  const client = new OpenUIClient({
+    fetch: async () => new Response(streamFrom([
+      'data: null\n\n', 'data: true\n\n', 'data: []\n\n',
+      'data: {"choices":[{"delta":{"content":"still here"}}]}\n\n',
+      'data: [DONE]\n\n'
+    ]))
+  });
+  const parts = [];
+  for await (const delta of client.streamChat({})) parts.push(delta);
+  assert.deepEqual(parts, ["still here"]);
+});
+
+test("streamChat surfaces a provider error arriving after partial text", async () => {
+  const errorFrame = { error: { message: "Model interrupted", code: "model_error" } };
+  const client = new OpenUIClient({
+    fetch: async () => new Response(streamFrom([
+      'data: {"choices":[{"delta":{"content":"partial"}}]}\n\n',
+      'data: ' + JSON.stringify(errorFrame) + '\n\n',
+      'data: {"choices":[{"delta":{"content":"not emitted"}}]}\n\n',
+      'data: [DONE]\n\n'
+    ]), {status: 200})
+  });
+  const parts = [];
+  await assert.rejects(async () => {
+    for await (const delta of client.streamChat({})) parts.push(delta);
+  }, (error) => {
+    assert.ok(error instanceof OpenUIError);
+    assert.equal(error.message, "Model interrupted");
+    assert.equal(error.status, 200);
+    assert.deepEqual(error.payload, errorFrame);
+    return true;
+  });
+  assert.deepEqual(parts, ["partial"]);
+});
